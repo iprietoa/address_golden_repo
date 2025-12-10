@@ -1,0 +1,89 @@
+# =============================================================================
+# Configuración de Golden Record - EXAMPLE FILE
+# =============================================================================
+#
+# Este es un archivo de ejemplo. Para usarlo:
+# 1. Copia este archivo: cp config_example.yaml config.yaml
+# 2. Edita config.yaml con tus credenciales reales
+# 3. NUNCA commitees config.yaml a Git (ya está en .gitignore)
+#
+# =============================================================================
+
+# Configuración de Oracle
+oracle:
+  # Usuario: SYSTEM es el usuario administrativo por defecto en Oracle XE
+  user: "SYSTEM"
+
+  # Contraseña: Cambia esto por tu contraseña real
+  # Para el entorno Docker local, usa: OraclePass123
+  password: "YOUR_ORACLE_PASSWORD_HERE"
+
+  # DSN: Data Source Name para conectarse a Oracle
+  # Formato: host:puerto/servicio
+  # Para Docker local: localhost:1521/XEPDB1
+  # Para Oracle remoto: hostname:1521/SERVICENAME
+  dsn: "localhost:1521/XEPDB1"
+
+  # Encoding: UTF-8 para soportar caracteres especiales
+  encoding: "UTF-8"
+
+# Configuración de PostgreSQL
+postgresql:
+  # Base de datos: Nombre de la base de datos
+  dbname: "golden_record"
+
+  # Usuario: postgres es el superusuario por defecto
+  user: "postgres"
+
+  # Contraseña: Cambia esto por tu contraseña real
+  # Para el entorno Docker local, usa: PostgresPass123
+  password: "YOUR_POSTGRES_PASSWORD_HERE"
+
+  # Host: hostname del servidor PostgreSQL
+  # Para Docker local: localhost
+  # Para servidor remoto: hostname o IP
+  host: "localhost"
+
+  # Puerto: Puerto estándar de PostgreSQL
+  port: 5432
+
+# Parámetros del algoritmo de golden record
+algorithm:
+  # Umbral de similitud fuzzy (0-100)
+  # Valores recomendados:
+  # - 95-100: Muy estricto, solo duplicados casi idénticos
+  # - 90: Balanceado (RECOMENDADO para producción)
+  # - 85: Moderado, agrupa variaciones razonables
+  # - 80-84: Permisivo, puede incluir falsos positivos
+  fuzzy_threshold: 90
+
+  # Longitud de la clave de bloqueo
+  # Valores típicos: 5-15
+  # - Menor (5-8): Bloques grandes, más comparaciones, más lento, detecta más duplicados
+  # - Medio (10): RECOMENDADO - Buen balance
+  # - Mayor (12-15): Bloques pequeños, menos comparaciones, más rápido, puede perder duplicados
+  blocking_key_length: 10
+
+  # Tamaño de lote para inserciones en PostgreSQL
+  # Valores típicos: 1000-10000
+  # - Mayor valor = Más rápido pero usa más memoria
+  # - Menor valor = Más lento pero usa menos memoria
+  # - 5000 es un buen balance para datasets de 500K-1M registros
+  batch_size: 5000
+
+# Configuración de logging (opcional)
+logging:
+  # Nivel de logging: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  level: "INFO"
+
+  # Formato del log
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# Configuración de ejecución (opcional)
+execution:
+  # Mostrar progreso cada N registros
+  progress_interval: 50000
+
+  # Modo dry-run (no escribe en PostgreSQL, solo procesa)
+  # Útil para testing del algoritmo sin modificar la BD
+  dry_run: false

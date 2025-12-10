@@ -1,0 +1,78 @@
+# =============================================================================
+# Configuración de Golden Record - Docker Local Environment
+# =============================================================================
+#
+# Este archivo contiene credenciales configuradas para el entorno Docker local
+# Las contraseñas coinciden con las definidas en docker-compose.yml
+#
+# IMPORTANTE: Este archivo NO debe comitearse a Git (está en .gitignore)
+#
+# =============================================================================
+
+# Configuración de Oracle
+oracle:
+  # Usuario: SYSTEM es el usuario administrativo por defecto en Oracle XE
+  user: "SYSTEM"
+
+  # Contraseña: Definida en docker-compose.yml (ORACLE_PASSWORD)
+  password: "OraclePass123"
+
+  # DSN: localhost:1521/XEPDB1
+  # - localhost: El contenedor expone el puerto 1521 al host
+  # - 1521: Puerto estándar de Oracle
+  # - XEPDB1: Pluggable Database por defecto en Oracle XE 21c
+  dsn: "localhost:1521/XEPDB1"
+
+  # Encoding: UTF-8 para soportar caracteres especiales
+  encoding: "UTF-8"
+
+# Configuración de PostgreSQL
+postgresql:
+  # Base de datos: Creada automáticamente por el contenedor
+  dbname: "golden_record"
+
+  # Usuario: postgres es el superusuario por defecto
+  user: "postgres"
+
+  # Contraseña: Definida en docker-compose.yml (POSTGRES_PASSWORD)
+  password: "PostgresPass123"
+
+  # Host: localhost porque el contenedor expone el puerto al host
+  host: "localhost"
+
+  # Puerto: Puerto estándar de PostgreSQL
+  port: 5432
+
+# Parámetros del algoritmo de golden record
+algorithm:
+  # Umbral de similitud fuzzy (0-100)
+  # 90 = Muy estricto, solo direcciones muy similares se agrupan
+  # 85 = Moderado, agrupa direcciones con variaciones razonables
+  # 80 = Permisivo, agrupa más direcciones (riesgo de falsos positivos)
+  fuzzy_threshold: 90
+
+  # Longitud de la clave de bloqueo
+  # Mayor valor = bloques más pequeños = más rápido pero puede perder duplicados
+  # Menor valor = bloques más grandes = más lento pero detecta más duplicados
+  blocking_key_length: 10
+
+  # Tamaño de lote para inserciones en PostgreSQL
+  # Mayor valor = más rápido pero usa más memoria
+  # 5000 es un buen balance para 800K registros
+  batch_size: 5000
+
+# Configuración de logging (opcional)
+logging:
+  # Nivel de logging: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  level: "INFO"
+
+  # Formato del log
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# Configuración de ejecución (opcional)
+execution:
+  # Mostrar progreso cada N registros
+  progress_interval: 50000
+
+  # Modo dry-run (no escribe en PostgreSQL, solo procesa)
+  dry_run: false

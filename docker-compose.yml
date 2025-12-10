@@ -1,0 +1,108 @@
+version: '3.8'
+
+services:
+  # ============================================================================
+  # Oracle Database 21c Express Edition
+  # ============================================================================
+  oracle:
+    image: gvenzl/oracle-xe:21-slim
+    container_name: golden-record-oracle
+    hostname: oracle
+    ports:
+      - "1521:1521"
+    environment:
+      # Contraseña para usuarios SYS, SYSTEM y PDBADMIN
+      # IMPORTANTE: Cambia esto en producción! Usa variables de entorno o Docker secrets
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-OraclePass123}
+      # Crear una base de datos adicional (opcional)
+      # APP_USER: golden_user
+      # APP_USER_PASSWORD: GoldenPass123
+    volumes:
+      # Persistencia de datos - Usando volumen nombrado para evitar problemas de permisos con Podman
+      - oracle-data:/opt/oracle/oradata
+      # Scripts de inicialización
+      - ./docker/init-oracle:/container-entrypoint-initdb.d:ro
+      # Directorio para cargar CSV
+      - ./docker/data:/data:rw
+    networks:
+      - golden-record-net
+    healthcheck:
+      test: ["CMD-SHELL", "healthcheck.sh || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    # Configuración de recursos
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+        reservations:
+          memory: 2G
+    # Restart policy
+    restart: unless-stopped
+
+  # ============================================================================
+  # PostgreSQL 15
+  # ============================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: golden-record-postgres
+    hostname: postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-golden_record}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      # IMPORTANTE: Cambia esto en producción! Usa variables de entorno o Docker secrets
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-PostgresPass123}
+      # Configuración de performance
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      # Persistencia de datos - Usando volumen nombrado
+      - postgres-data:/var/lib/postgresql/data
+      # Scripts de inicialización
+      - ./docker/init-postgres:/docker-entrypoint-initdb.d:ro
+    networks:
+      - golden-record-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # Configuración de recursos
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+    # Restart policy
+    restart: unless-stopped
+    # Configuración adicional de PostgreSQL
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=256MB"
+      - "-c"
+      - "max_connections=200"
+      - "-c"
+      - "work_mem=16MB"
+
+# ============================================================================
+# Networks
+# ============================================================================
+networks:
+  golden-record-net:
+    driver: bridge
+    name: golden-record-network
+
+# ============================================================================
+# Volumes - Volúmenes nombrados para persistencia de datos
+# ============================================================================
+volumes:
+  oracle-data:
+    name: golden-record-oracle-data
+  postgres-data:
+    name: golden-record-postgres-data

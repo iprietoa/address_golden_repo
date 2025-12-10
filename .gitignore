@@ -1,0 +1,278 @@
+# =============================================================================
+# Golden Record - Address Deduplication System
+# .gitignore - Archivos y directorios excluidos del control de versiones
+# =============================================================================
+
+# ------------------------------------------------------------------------------
+# Python
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ------------------------------------------------------------------------------
+# Poetry & Virtual Environments
+# ------------------------------------------------------------------------------
+# Lock file (incluir si quieres reproducibilidad exacta, excluir si quieres flexibilidad)
+poetry.lock
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+virtualenv/
+.virtualenvs/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# ------------------------------------------------------------------------------
+# IDEs y Editores
+# ------------------------------------------------------------------------------
+# PyCharm
+.idea/
+*.iml
+*.iws
+.idea_modules/
+
+# VS Code
+.vscode/
+*.code-workspace
+.history/
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# Vim
+*.swp
+*.swo
+*~
+.*.swp
+.*.swo
+
+# Emacs
+*~
+\#*\#
+.\#*
+
+# Jupyter Notebook
+.ipynb_checkpoints
+*.ipynb
+
+# ------------------------------------------------------------------------------
+# Python Testing & Quality Tools
+# ------------------------------------------------------------------------------
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+.cache/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# pytype static type analyzer
+.pytype/
+
+# Cython debug symbols
+cython_debug/
+
+# pylint
+.pylint.d/
+
+# ruff
+.ruff_cache/
+
+# ------------------------------------------------------------------------------
+# Configuración Local y Credenciales (¡NUNCA COMMITEAR!)
+# ------------------------------------------------------------------------------
+config.yaml               # Credenciales de BD
+config.py                 # Configuración Python local
+.env                      # Variables de entorno
+.env.local
+.env.*.local
+secrets.yaml
+credentials.json
+*.key
+*.pem
+*.p12
+
+# ------------------------------------------------------------------------------
+# Datos Generados y Archivos CSV
+# ------------------------------------------------------------------------------
+synthetic_addresses.csv   # 99MB - Datos sintéticos generados
+*.csv                     # Todos los CSVs (datos sensibles)
+*.ctl                     # Control files SQL*Loader generados
+load*.log                 # Logs de carga
+*.dat                     # Archivos de datos
+*.txt                     # Archivos de texto generados
+!requirements.txt         # Excepto requirements.txt
+
+# ------------------------------------------------------------------------------
+# Logs
+# ------------------------------------------------------------------------------
+*.log
+logs/
+docker/logs/
+*.out
+*.err
+golden-record-*.log
+
+# ------------------------------------------------------------------------------
+# Docker & Podman
+# ------------------------------------------------------------------------------
+# Volúmenes persistentes (datos de bases de datos)
+data/
+docker/data/
+
+# Docker compose overrides locales
+docker-compose.override.yml
+.dockerignore
+
+# ------------------------------------------------------------------------------
+# Bases de Datos
+# ------------------------------------------------------------------------------
+# SQLite
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# Oracle
+*.ora
+tnsnames.ora
+sqlnet.ora
+listener.ora
+
+# PostgreSQL
+*.sql.bak
+*.dump
+*.pgdata
+pg_data/
+
+# Backups
+*-backup-*.tar.gz
+*-backup-*.sql
+oracle-backup-*.tar.gz
+postgres-backup-*.tar.gz
+
+# ------------------------------------------------------------------------------
+# Sistema Operativo
+# ------------------------------------------------------------------------------
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Linux
+*~
+.directory
+.Trash-*
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ------------------------------------------------------------------------------
+# Archivos Temporales y Backup
+# ------------------------------------------------------------------------------
+*.tmp
+*.temp
+*.bak
+*.backup
+*.old
+*.orig
+*-old
+*-backup
+*.~*
+
+# ------------------------------------------------------------------------------
+# Archivos de Documentación Temporales
+# ------------------------------------------------------------------------------
+README.md.old
+*.md.bak
+
+# ------------------------------------------------------------------------------
+# Oracle Instant Client (NO incluir binarios)
+# ------------------------------------------------------------------------------
+instantclient*/
+*.zip
+oracle-instant-client/
+
+# ------------------------------------------------------------------------------
+# Misc
+# ------------------------------------------------------------------------------
+.cache/
+.local/
+*.pid
+*.seed
+*.pid.lock
+
+# Node.js (si se usa para tooling)
+node_modules/
+package-lock.json
+yarn.lock
+
+# ------------------------------------------------------------------------------
+# Archivos Grandes (GitHub tiene límite de 100MB por archivo)
+# ------------------------------------------------------------------------------
+# Todos los archivos grandes deben excluirse y documentarse en README
+*.tar.gz
+*.zip
+*.gz
+*.bz2
+*.7z
+*.rar
+
+# ------------------------------------------------------------------------------
+# Archivos Específicos del Proyecto a NO Incluir
+# ------------------------------------------------------------------------------
+# Estos archivos se generan durante la ejecución
+/synthetic_addresses.csv
+/load_addresses.ctl
+/diagnose.sh
+/analyze_quality.sh
+/full-logs.txt
+/diagnostic-report.txt

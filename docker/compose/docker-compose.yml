@@ -2,10 +2,10 @@ version: '3.8'
 
 services:
   # ============================================================================
-  # Oracle Database 21c Express Edition
+  # Oracle Database 23c Free Edition
   # ============================================================================
   oracle:
-    image: gvenzl/oracle-xe:21-slim
+    image: gvenzl/oracle-free:latest
     container_name: golden-record-oracle
     hostname: oracle
     ports:
@@ -21,9 +21,9 @@ services:
       # Persistencia de datos - Usando volumen nombrado para evitar problemas de permisos con Podman
       - oracle-data:/opt/oracle/oradata
       # Scripts de inicialización
-      - ./docker/init-oracle:/container-entrypoint-initdb.d:ro
+      - ../oracle/init:/container-entrypoint-initdb.d:ro
       # Directorio para cargar CSV
-      - ./docker/data:/data:rw
+      - ../../docker/data:/data:rw
     networks:
       - golden-record-net
     healthcheck:
@@ -47,8 +47,8 @@ services:
   # ============================================================================
   postgres:
     build:
-      context: .
-      dockerfile: docker/Dockerfile.postgres
+      context: ../..
+      dockerfile: docker/postgres/Dockerfile
     image: golden-record-postgres:plpython
     container_name: golden-record-postgres
     hostname: postgres
@@ -65,7 +65,7 @@ services:
       # Persistencia de datos - Usando volumen nombrado
       - postgres-data:/var/lib/postgresql/data
       # Scripts de inicialización
-      - ./docker/init-postgres:/docker-entrypoint-initdb.d:ro
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
     networks:
       - golden-record-net
     healthcheck:

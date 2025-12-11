@@ -21,11 +21,11 @@
 podman ps | grep oracle
 
 # Si no está corriendo, levantarlo
-./run.sh start
+./scripts/ops/run.sh start
 sleep 60  # Esperar a que Oracle inicialice
 
 # Cargar datos si no están cargados
-./run.sh load-data
+./scripts/ops/run.sh load-data
 ```
 
 **Probar oracle_fdw:**
@@ -46,10 +46,10 @@ EOF
 
 ```bash
 # Ejecutar con parámetros default (threshold=90)
-./run.sh run-plpython
+./scripts/ops/run.sh run-plpython
 
 # O con threshold personalizado
-./run.sh run-plpython --threshold 85 --key-length 12
+./scripts/ops/run.sh run-plpython --threshold 85 --key-length 12
 ```
 
 **Verificar resultados:**
@@ -74,16 +74,16 @@ LIMIT 10;
 
 ```bash
 # Limpiar tablas
-./run.sh clean
+./scripts/ops/run.sh clean
 
 # Ejecutar PL/Python
-./run.sh run-plpython
+./scripts/ops/run.sh run-plpython
 podman exec golden-record-postgres psql -U postgres -d golden_record -c \
   "SELECT COUNT(*) as golden_plpython FROM GOLDEN_ADDRESS;"
 
 # Limpiar y ejecutar Python externo
-./run.sh clean
-./run.sh run
+./scripts/ops/run.sh clean
+./scripts/ops/run.sh run
 podman exec golden-record-postgres psql -U postgres -d golden_record -c \
   "SELECT COUNT(*) as golden_external FROM GOLDEN_ADDRESS;"
 ```

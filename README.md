@@ -21,16 +21,16 @@ Sistema de deduplicación de direcciones mediante algoritmos de fuzzy matching y
 
 ```bash
 # 1. Construir imagen PostgreSQL con PL/Python
-./rebuild-postgres.sh --clean-volume
+./scripts/setup/rebuild-postgres.sh --clean-volume
 
 # 2. Levantar Oracle (si aún no está corriendo)
-./run.sh start
+./scripts/ops/run.sh start
 
 # 3. Cargar datos de prueba
-./run.sh load-data
+./scripts/ops/run.sh load-data
 
 # 4. Ejecutar proceso PL/Python
-./run.sh run-plpython
+./scripts/ops/run.sh run-plpython
 ```
 
 ### Opción B: Python External (Legacy)
@@ -41,13 +41,13 @@ sudo ./install-oracle-client.sh
 export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH
 
 # 2. Levantar contenedores
-./run.sh start
+./scripts/ops/run.sh start
 
 # 3. Cargar datos de prueba
-./run.sh load-data
+./scripts/ops/run.sh load-data
 
 # 4. Ejecutar proceso Python externo
-./run.sh run
+./scripts/ops/run.sh run
 ```
 
 ## 📊 Resultados Típicos
@@ -104,16 +104,16 @@ export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH
 El proyecto incluye un wrapper bash (`run.sh`) para simplificar todas las operaciones:
 
 ```bash
-./run.sh start       # Levantar contenedores
-./run.sh stop        # Parar contenedores (mantiene datos)
-./run.sh status      # Ver estado
-./run.sh logs        # Ver logs
-./run.sh load-data   # Cargar datos en Oracle
-./run.sh test        # Probar conexiones
-./run.sh run         # Ejecutar proceso
-./run.sh clean       # Limpiar PostgreSQL
-./run.sh nuke        # Eliminar todo
-./run.sh help        # Ver ayuda completa
+./scripts/ops/run.sh start       # Levantar contenedores
+./scripts/ops/run.sh stop        # Parar contenedores (mantiene datos)
+./scripts/ops/run.sh status      # Ver estado
+./scripts/ops/run.sh logs        # Ver logs
+./scripts/ops/run.sh load-data   # Cargar datos en Oracle
+./scripts/ops/run.sh test        # Probar conexiones
+./scripts/ops/run.sh run         # Ejecutar proceso
+./scripts/ops/run.sh clean       # Limpiar PostgreSQL
+./scripts/ops/run.sh nuke        # Eliminar todo
+./scripts/ops/run.sh help        # Ver ayuda completa
 ```
 
 ## 🔧 Configuración
@@ -124,7 +124,7 @@ Edita `config.yaml` para personalizar:
 oracle:
   user: "SYSTEM"
   password: "OraclePass123"
-  dsn: "localhost:1521/XEPDB1"
+  dsn: "localhost:1521/FREEPDB1"
 
 postgresql:
   dbname: "golden_record"
@@ -145,10 +145,10 @@ algorithm:
 
 ```bash
 # Más permisivo (detecta más duplicados)
-./run.sh run --threshold 85
+./scripts/ops/run.sh run --threshold 85
 
 # Más estricto (menos duplicados)
-./run.sh run --threshold 95
+./scripts/ops/run.sh run --threshold 95
 ```
 
 ### Ver resultados
@@ -226,13 +226,13 @@ ls -la /opt/oracle/instantclient_21_9/libclntsh.so
 echo $LD_LIBRARY_PATH
 
 # 2. Verificar contenedores
-./run.sh status
+./scripts/ops/run.sh status
 
 # 3. Verificar conexiones
-./run.sh test
+./scripts/ops/run.sh test
 
 # 4. Ejecutar proceso
-./run.sh run
+./scripts/ops/run.sh run
 ```
 
 ## 🤝 Contribuir

@@ -32,7 +32,7 @@ NC='\033[0m' # No Color
 PROJECT_DIR="/home/jiprieto/projects/citco"
 CONTAINER_NAME="golden-record-postgres"
 IMAGE_NAME="golden-record-postgres:plpython"
-DOCKERFILE_PATH="docker/Dockerfile.postgres"
+DOCKERFILE_PATH="docker/postgres/Dockerfile"
 VOLUME_NAME="golden-record-postgres-data"
 
 # Flags
@@ -53,6 +53,9 @@ else
     echo -e "${RED}✗ Error: No se encontró podman-compose ni docker-compose${NC}"
     exit 1
 fi
+
+# Set compose file path (now in docker/compose/)
+export COMPOSE_FILE="$PROJECT_DIR/docker/compose/docker-compose.yml"
 
 echo -e "${CYAN}Using: $COMPOSE_CMD / $DOCKER_CMD${NC}"
 

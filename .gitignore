@@ -153,7 +153,7 @@ golden-record-*.log
 # Docker & Podman
 # ------------------------------------------------------------------------------
 # Volúmenes persistentes (datos de bases de datos)
-data/
+/data/
 docker/data/
 
 # Docker compose overrides locales

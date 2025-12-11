@@ -4,11 +4,11 @@
 -- ============================================================================
 
 -- Conectar como SYSTEM al PDB (Pluggable Database)
-ALTER SESSION SET CONTAINER = XEPDB1;
+ALTER SESSION SET CONTAINER = FREEPDB1;
 
 -- Crear tablespace para la aplicación (opcional pero recomendado)
 CREATE TABLESPACE golden_record_data
-    DATAFILE '/opt/oracle/oradata/XE/XEPDB1/golden_record01.dbf'
+    DATAFILE '/opt/oracle/oradata/FREE/FREEPDB1/golden_record01.dbf'
     SIZE 500M
     AUTOEXTEND ON
     NEXT 100M
@@ -27,7 +27,7 @@ CREATE TABLESPACE golden_record_data
 
 -- Por ahora usar SYSTEM, pero crear las tablas en el tablespace de la app
 -- Conectar como SYSTEM
-CONNECT SYSTEM/OraclePass123@//localhost:1521/XEPDB1
+CONNECT SYSTEM/OraclePass123@//localhost:1521/FREEPDB1
 
 -- ============================================================================
 -- Crear tabla SRI_INV_BIEN_INMUEBLE

@@ -11,7 +11,7 @@
 
 # Configuración de Oracle
 oracle:
-  # Usuario: SYSTEM es el usuario administrativo por defecto en Oracle XE
+  # Usuario: SYSTEM es el usuario administrativo por defecto en Oracle Free
   user: "SYSTEM"
 
   # Contraseña: Cambia esto por tu contraseña real
@@ -20,9 +20,9 @@ oracle:
 
   # DSN: Data Source Name para conectarse a Oracle
   # Formato: host:puerto/servicio
-  # Para Docker local: localhost:1521/XEPDB1
+  # Para Docker local: localhost:1521/FREEPDB1
   # Para Oracle remoto: hostname:1521/SERVICENAME
-  dsn: "localhost:1521/XEPDB1"
+  dsn: "localhost:1521/FREEPDB1"
 
   # Encoding: UTF-8 para soportar caracteres especiales
   encoding: "UTF-8"

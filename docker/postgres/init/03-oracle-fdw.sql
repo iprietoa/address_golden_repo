@@ -29,7 +29,7 @@ CREATE EXTENSION IF NOT EXISTS oracle_fdw;
 CREATE SERVER IF NOT EXISTS oracle_server
 FOREIGN DATA WRAPPER oracle_fdw
 OPTIONS (
-    dbserver '//oracle:1521/XEPDB1'  -- Oracle DSN: //hostname:port/service_name
+    dbserver '//oracle:1521/FREEPDB1'  -- Oracle DSN: //hostname:port/service_name
 );
 
 \echo '✓ Foreign server "oracle_server" created'
@@ -149,7 +149,7 @@ INSERT INTO fdw_metadata (server_name, foreign_table, oracle_dsn, notes)
 VALUES (
     'oracle_server',
     'ora_addresses',
-    '//oracle:1521/XEPDB1',
+    '//oracle:1521/FREEPDB1',
     'Foreign Data Wrapper configured for Golden Record address deduplication'
 )
 ON CONFLICT DO NOTHING;
@@ -204,7 +204,7 @@ COMMENT ON FUNCTION fdw_connection_status() IS
 \echo 'Oracle Foreign Data Wrapper Configuration Complete'
 \echo '========================================================================='
 \echo ''
-\echo 'Foreign Server:  oracle_server → //oracle:1521/XEPDB1'
+\echo 'Foreign Server:  oracle_server → //oracle:1521/FREEPDB1'
 \echo 'Foreign Table:   ora_addresses → SYSTEM.SRI_INV_BIEN_INMUEBLE'
 \echo 'View:            v_ora_addresses_for_golden'
 \echo ''

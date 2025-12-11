@@ -16,7 +16,7 @@ NC='\033[0m' # No Color
 CONTAINER_NAME="golden-record-oracle"
 ORACLE_USER="SYSTEM"
 ORACLE_PASSWORD="OraclePass123"
-ORACLE_SID="XEPDB1"
+ORACLE_SID="FREEPDB1"
 CSV_FILE="../synthetic_addresses.csv"
 CTL_FILE="./load_addresses_docker.ctl"
 

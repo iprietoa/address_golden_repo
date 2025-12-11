@@ -33,10 +33,10 @@ show_help() {
     echo "  status          Ver estado de contenedores"
     echo "  logs            Ver logs de contenedores"
     echo "  load-data       Cargar datos en Oracle (ejecutar solo una vez)"
-    echo "  test            Probar conexiones a bases de datos"
-    echo "  run             Ejecutar proceso de Golden Record (Python externo)"
-    echo "  run-plpython    Ejecutar proceso de Golden Record (PL/Python en PostgreSQL)"
-    echo "  test-plpython   Probar funciones PL/Python"
+    echo "  test            Probar funciones PL/Python (recomendado)"
+    echo "  run             Ejecutar proceso de Golden Record (usa PL/Python)"
+    echo "  run-plpython    Ejecutar proceso de Golden Record (PL/Python - alias de 'run')"
+    echo "  test-plpython   Probar funciones PL/Python (alias de 'test')"
     echo "  clean           Limpiar tablas de PostgreSQL"
     echo "  nuke            Eliminar TODO (contenedores + volúmenes + datos)"
     echo "  help            Mostrar esta ayuda"
@@ -47,11 +47,9 @@ show_help() {
     echo "Ejemplos:"
     echo "  ./run.sh start              # Levantar contenedores"
     echo "  ./run.sh load-data          # Cargar datos en Oracle"
-    echo "  ./run.sh test               # Probar conexiones"
-    echo "  ./run.sh run                # Ejecutar proceso Python con threshold 90"
-    echo "  ./run.sh run --threshold 85 # Ejecutar Python con threshold 85"
-    echo "  ./run.sh run-plpython       # Ejecutar PL/Python con threshold 90"
-    echo "  ./run.sh test-plpython      # Probar funciones PL/Python"
+    echo "  ./run.sh test               # Probar funciones PL/Python"
+    echo "  ./run.sh run                # Ejecutar proceso con threshold 90"
+    echo "  ./run.sh run --threshold 85 # Ejecutar con threshold 85"
     echo "  ./run.sh clean              # Limpiar PostgreSQL"
     echo "  ./run.sh stop               # Parar contenedores"
     echo ""
@@ -78,6 +76,9 @@ check_dependencies() {
         echo -e "${RED}✗ Error: No se encontró podman-compose ni docker-compose${NC}"
         exit 1
     fi
+
+    # Set compose file path (now in docker/compose/)
+    export COMPOSE_FILE="$PROJECT_DIR/docker/compose/docker-compose.yml"
 
     # Verificar Poetry
     if [ ! -f "$POETRY_BIN" ]; then
@@ -182,78 +183,39 @@ load_data() {
     if [ ! -f "synthetic_addresses.csv" ]; then
         echo -e "${RED}✗ Error: No se encontró synthetic_addresses.csv${NC}"
         echo -e "${YELLOW}Genera los datos primero con:${NC}"
-        echo -e "${YELLOW}  $POETRY_BIN run python generate_synthetic_data.py${NC}"
+        echo -e "${YELLOW}  $POETRY_BIN run python archive/generate_synthetic_data.py${NC}"
         exit 1
     fi
 
-    cd docker
-    ./load-data.sh
-    cd ..
+    ./scripts/data/load-data.sh
 
     echo ""
     echo -e "${GREEN}✓ Datos cargados${NC}"
     echo -e "${YELLOW}Ahora puedes ejecutar: ./run.sh test${NC}"
 }
 
-# Función para probar conexiones
+# Función para probar conexiones (now uses PL/Python)
 test_connections() {
-    echo -e "${BLUE}==============================================================================${NC}"
-    echo -e "${BLUE}Probando conexiones a bases de datos...${NC}"
-    echo -e "${BLUE}==============================================================================${NC}"
+    echo -e "${YELLOW}==============================================================================${NC}"
+    echo -e "${YELLOW}NOTA: Python externo está deprecado. Usando tests PL/Python...${NC}"
+    echo -e "${YELLOW}==============================================================================${NC}"
     echo ""
+    sleep 2
 
-    # Verificar Oracle Instant Client
-    check_oracle_client
-    echo ""
-
-    $POETRY_BIN run python $PYTHON_SCRIPT --test
-
-    echo ""
-    echo -e "${GREEN}✓ Conexiones verificadas${NC}"
-    echo -e "${YELLOW}Ahora puedes ejecutar: ./run.sh run${NC}"
+    # Redirect to PL/Python tests
+    test_plpython
 }
 
-# Función para ejecutar el proceso
+# Función para ejecutar el proceso (now redirects to PL/Python)
 run_process() {
-    local threshold=""
-
-    # Parsear argumentos
-    while [[ $# -gt 0 ]]; do
-        case $1 in
-            --threshold)
-                threshold="--threshold $2"
-                shift 2
-                ;;
-            *)
-                echo -e "${RED}✗ Opción desconocida: $1${NC}"
-                exit 1
-                ;;
-        esac
-    done
-
-    echo -e "${BLUE}==============================================================================${NC}"
-    echo -e "${BLUE}Ejecutando proceso de Golden Record${NC}"
-    if [ -n "$threshold" ]; then
-        echo -e "${BLUE}Threshold: $2${NC}"
-    else
-        echo -e "${BLUE}Threshold: 90 (default)${NC}"
-    fi
-    echo -e "${BLUE}==============================================================================${NC}"
+    echo -e "${YELLOW}==============================================================================${NC}"
+    echo -e "${YELLOW}NOTA: Python externo está deprecado. Usando PL/Python en su lugar...${NC}"
+    echo -e "${YELLOW}==============================================================================${NC}"
     echo ""
+    sleep 2
 
-    # Verificar Oracle Instant Client
-    check_oracle_client
-    echo ""
-
-    $POETRY_BIN run python $PYTHON_SCRIPT $threshold
-
-    echo ""
-    echo -e "${GREEN}==============================================================================${NC}"
-    echo -e "${GREEN}✓ Proceso completado${NC}"
-    echo -e "${GREEN}==============================================================================${NC}"
-    echo ""
-    echo -e "${YELLOW}Para ver resultados, ejecuta:${NC}"
-    echo -e "${YELLOW}  docker exec -it golden-record-postgres psql -U postgres -d golden_record -c \"SELECT COUNT(*) FROM golden_address;\"${NC}"
+    # Redirect to PL/Python implementation
+    run_plpython_process "$@"
 }
 
 # Función para limpiar PostgreSQL

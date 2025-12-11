@@ -17,50 +17,41 @@ Handles 800K+ records with 6:1 compression ratio (~60 seconds execution time).
 
 ```bash
 # Setup (first time only)
-./run.sh start          # Start containers (wait 60s for Oracle)
-./run.sh load-data      # Load 800K synthetic records (5-10 min)
-./run.sh test           # Test database connections
+./scripts/ops/run.sh start          # Start containers (wait 60s for Oracle)
+./scripts/ops/run.sh load-data      # Load 800K synthetic records (5-10 min)
+./scripts/ops/run.sh test           # Test PL/Python functions
 
-# Daily operations - PL/Python (Recommended)
-./run.sh run-plpython              # Execute with PL/Python (threshold 90)
-./run.sh run-plpython --threshold 85  # Custom threshold
-./run.sh test-plpython             # Test PL/Python functions
-
-# Daily operations - Python External (Legacy)
-./run.sh run            # Execute with external Python (threshold 90)
-./run.sh run --threshold 85   # More permissive (more duplicates detected)
+# Daily operations (PL/Python in PostgreSQL)
+./scripts/ops/run.sh run                   # Execute Golden Record process
+./scripts/ops/run.sh run --threshold 85    # Custom threshold
+./scripts/ops/run.sh run-plpython          # Explicit PL/Python (alias)
+./scripts/ops/run.sh test-plpython         # Test functions (alias)
 
 # Container management
-./run.sh status         # Check container health
-./run.sh logs           # View real-time logs
-./run.sh clean          # Truncate PostgreSQL tables
-./run.sh nuke           # Delete everything (requires confirmation)
+./scripts/ops/run.sh status         # Check container health
+./scripts/ops/run.sh logs           # View real-time logs
+./scripts/ops/run.sh clean          # Truncate PostgreSQL tables
+./scripts/ops/run.sh nuke           # Delete everything (requires confirmation)
 
 # Rebuild PostgreSQL with PL/Python
-./rebuild-postgres.sh              # Rebuild image (keeps data)
-./rebuild-postgres.sh --clean-volume  # Full rebuild (resets data)
+./scripts/setup/rebuild-postgres.sh              # Rebuild image (keeps data)
+./scripts/setup/rebuild-postgres.sh --clean-volume  # Full rebuild (resets data)
 ```
 
-### Python Development
+### SQL Queries
 
 ```bash
-# Setup
-poetry install                    # Install dependencies
-sudo ./install-oracle-client.sh   # Install Oracle IC (once)
-export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH
+# Statistics and metrics
+podman exec golden-record-postgres psql -U postgres -d golden_record -f sql/queries/statistics.sql
+podman exec golden-record-postgres psql -U postgres -d golden_record -f sql/queries/top-duplicates.sql
+podman exec golden-record-postgres psql -U postgres -d golden_record -f sql/queries/quality-metrics.sql
 
-# Testing
-poetry run pytest                 # Run all tests
-poetry run pytest -v test_validation.py::test_normalize  # Single test
-
-# Code quality
-poetry run black .                # Format code
-poetry run flake8 .              # Lint
-poetry run mypy address_golden_record_oracle_pg.py  # Type check
-
-# Data generation
-poetry run python generate_synthetic_data.py  # Creates synthetic_addresses.csv
+# Maintenance
+podman exec golden-record-postgres psql -U postgres -d golden_record -f sql/maintenance/cleanup.sql
+podman exec golden-record-postgres psql -U postgres -d golden_record -f sql/maintenance/reset.sql
 ```
+
+**Note:** External Python implementation has been removed. All processing now happens in PostgreSQL via PL/Python stored procedures.
 
 ## Architecture
 
@@ -120,7 +111,7 @@ PostgreSQL (GOLDEN_ADDRESS + GOLDEN_ADDRESS_MAP)
 oracle:
   user: "SYSTEM"
   password: "OraclePass123"  # Change in production!
-  dsn: "localhost:1521/XEPDB1"
+  dsn: "localhost:1521/FREEPDB1"
 
 postgresql:
   dbname: "golden_record"
@@ -166,17 +157,57 @@ Key columns for deduplication:
 
 ```
 citco/
-├── address_golden_record_oracle_pg.py  # Main production script (16K)
-├── generate_synthetic_data.py          # Test data generator (13K)
-├── run.sh / run.py                     # Wrapper for Docker ops
-├── config.yaml                         # Credentials (NOT in git)
-├── docker-compose.yml                  # Container orchestration
-├── docker/
-│   ├── init-oracle/01-create-schema.sql
-│   ├── init-postgres/01-create-schema.sql
-│   └── load-data.sh                    # Bulk loader (SQL*Loader)
-├── pyproject.toml                      # Poetry config
-└── README.md, SETUP.md, USAGE.md      # Documentation
+├── README.md
+├── .gitignore
+├── .gitattributes
+│
+├── docs/                               # All documentation
+│   ├── SETUP.md
+│   ├── USAGE.md
+│   ├── TROUBLESHOOTING.md
+│   ├── CLAUDE.md
+│   ├── NEXT_STEPS.md
+│   └── SECURITY.md
+│
+├── config/                             # Configuration templates
+│   └── config_example.yaml             # Example config (NOT in git: config.yaml)
+│
+├── docker/                             # Docker configuration
+│   ├── compose/
+│   │   └── docker-compose.yml          # Container orchestration
+│   ├── postgres/
+│   │   ├── Dockerfile                  # Custom PG15 + PL/Python + oracle_fdw
+│   │   └── init/                       # PostgreSQL initialization scripts
+│   │       ├── 01-create-schema.sql
+│   │       ├── 02-plpython-functions.sql
+│   │       ├── 03-oracle-fdw.sql
+│   │       ├── 04-golden-record-procedure.sql
+│   │       ├── 05-tests.sql
+│   │       └── golden_record_processor.py  # PL/Python class (16K)
+│   ├── oracle/
+│   │   └── init/
+│   │       └── 01-create-schema.sql    # Oracle schema
+│   └── data/                           # CSV data mount point
+│
+├── scripts/                            # All executable scripts
+│   ├── setup/
+│   │   └── rebuild-postgres.sh         # Rebuild PostgreSQL image
+│   ├── data/
+│   │   └── load-data.sh                # Load data into Oracle
+│   └── ops/
+│       └── run.sh                      # Main operational script
+│
+├── sql/                                # Reusable SQL queries
+│   ├── queries/
+│   │   ├── statistics.sql
+│   │   ├── top-duplicates.sql
+│   │   └── quality-metrics.sql
+│   └── maintenance/
+│       ├── cleanup.sql
+│       └── reset.sql
+│
+└── archive/                            # Archived/deprecated code
+    └── generate_synthetic_data.py      # Data generator (archived)
 ```
 
 ## Common Development Tasks
@@ -307,7 +338,7 @@ docker exec -it golden-record-oracle bash
 docker exec -it golden-record-postgres bash
 
 # Direct SQL access
-docker exec -it golden-record-oracle sqlplus SYSTEM/OraclePass123@XEPDB1
+docker exec -it golden-record-oracle sqlplus SYSTEM/OraclePass123@FREEPDB1
 docker exec -it golden-record-postgres psql -U postgres -d golden_record
 ```
 

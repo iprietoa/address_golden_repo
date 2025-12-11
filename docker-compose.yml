@@ -32,21 +32,24 @@ services:
       timeout: 10s
       retries: 5
       start_period: 60s
-    # Configuración de recursos
-    deploy:
-      resources:
-        limits:
-          memory: 4G
-        reservations:
-          memory: 2G
+    # Configuración de recursos (comentado - requiere cgroup v2)
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 4G
+    #     reservations:
+    #       memory: 2G
     # Restart policy
     restart: unless-stopped
 
   # ============================================================================
-  # PostgreSQL 15
+  # PostgreSQL 15 with PL/Python and oracle_fdw
   # ============================================================================
   postgres:
-    image: postgres:15-alpine
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.postgres
+    image: golden-record-postgres:plpython
     container_name: golden-record-postgres
     hostname: postgres
     ports:
@@ -71,13 +74,13 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    # Configuración de recursos
-    deploy:
-      resources:
-        limits:
-          memory: 2G
-        reservations:
-          memory: 512M
+    # Configuración de recursos (comentado - requiere cgroup v2)
+    # deploy:
+    #   resources:
+    #     limits:
+    #       memory: 2G
+    #     reservations:
+    #       memory: 512M
     # Restart policy
     restart: unless-stopped
     # Configuración adicional de PostgreSQL

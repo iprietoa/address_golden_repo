@@ -4,252 +4,356 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a Python-based address deduplication and golden record system. The project implements a fuzzy matching algorithm to consolidate duplicate address records from an Oracle database into canonical "golden records" stored in PostgreSQL.
+Address deduplication system using fuzzy matching to create golden records. **Two implementations available:**
 
-The system is designed to handle 800K+ address records with realistic duplicate rates (~20-30%) across multiple countries (Spain, Portugal, France, UK/USA).
+1. **PL/Python (Recommended)** - Processing inside PostgreSQL using PL/Python stored procedures with oracle_fdw
+2. **Python External** - Legacy implementation with external Python script
+
+Handles 800K+ records with 6:1 compression ratio (~60 seconds execution time).
+
+## Quick Commands
+
+### Docker Environment (via wrapper)
+
+```bash
+# Setup (first time only)
+./run.sh start          # Start containers (wait 60s for Oracle)
+./run.sh load-data      # Load 800K synthetic records (5-10 min)
+./run.sh test           # Test database connections
+
+# Daily operations - PL/Python (Recommended)
+./run.sh run-plpython              # Execute with PL/Python (threshold 90)
+./run.sh run-plpython --threshold 85  # Custom threshold
+./run.sh test-plpython             # Test PL/Python functions
+
+# Daily operations - Python External (Legacy)
+./run.sh run            # Execute with external Python (threshold 90)
+./run.sh run --threshold 85   # More permissive (more duplicates detected)
+
+# Container management
+./run.sh status         # Check container health
+./run.sh logs           # View real-time logs
+./run.sh clean          # Truncate PostgreSQL tables
+./run.sh nuke           # Delete everything (requires confirmation)
+
+# Rebuild PostgreSQL with PL/Python
+./rebuild-postgres.sh              # Rebuild image (keeps data)
+./rebuild-postgres.sh --clean-volume  # Full rebuild (resets data)
+```
+
+### Python Development
+
+```bash
+# Setup
+poetry install                    # Install dependencies
+sudo ./install-oracle-client.sh   # Install Oracle IC (once)
+export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH
+
+# Testing
+poetry run pytest                 # Run all tests
+poetry run pytest -v test_validation.py::test_normalize  # Single test
+
+# Code quality
+poetry run black .                # Format code
+poetry run flake8 .              # Lint
+poetry run mypy address_golden_record_oracle_pg.py  # Type check
+
+# Data generation
+poetry run python generate_synthetic_data.py  # Creates synthetic_addresses.csv
+```
 
 ## Architecture
 
+### PL/Python Architecture (Recommended)
+
 **Data Flow:**
 ```
-Oracle 19 (SRI_INV_BIEN_INMUEBLE)
-    ↓ Read via cx_Oracle
-Python Processing (normalization, blocking, fuzzy clustering)
-    ↓ Write via psycopg2
+Oracle (SRI_INV_BIEN_INMUEBLE)
+  → oracle_fdw (foreign table) →
+PostgreSQL PL/Python (GoldenRecordProcessor class)
+  ├─ normalize → block → fuzzy cluster
+  └─ write to GOLDEN_ADDRESS + GOLDEN_ADDRESS_MAP
+```
+
+**Components:**
+- `docker/Dockerfile.postgres` - Custom PostgreSQL image with oracle_fdw, PL/Python3u, rapidfuzz
+- `docker/init-postgres/golden_record_processor.py` - Python class with all processing logic
+- `docker/init-postgres/02-plpython-functions.sql` - PL/Python wrapper functions
+- `docker/init-postgres/03-oracle-fdw.sql` - oracle_fdw configuration
+- `docker/init-postgres/04-golden-record-procedure.sql` - Main stored procedure `gr_process_golden_records()`
+
+### Legacy Python External Architecture
+
+**Data Flow:**
+```
+Oracle (SRI_INV_BIEN_INMUEBLE)
+  → cx_Oracle →
+Python (normalize → block → fuzzy cluster)
+  → psycopg2 →
 PostgreSQL (GOLDEN_ADDRESS + GOLDEN_ADDRESS_MAP)
 ```
 
+**Key Algorithm Stages:**
+
+1. **Normalization** (golden_record_processor.py:83-127 or address_golden_record_oracle_pg.py:83-127)
+   - Remove accents (Unicode NFKD)
+   - Lowercase + remove special chars
+   - Standardize abbreviations (multi-language: ES/PT/FR/EN)
+   - Example: "C/ MAYOR 25" → "calle mayor 25"
+
+2. **Blocking** (address_golden_record_oracle_pg.py:130-150)
+   - Composite key: `{first_10_chars}_{first_number}`
+   - Reduces O(n²) to O(n/k) comparisons
+   - Example: "calle mayor 25" → block "calle_mayo_25"
+
+3. **Fuzzy Clustering** (address_golden_record_oracle_pg.py:253-304)
+   - Within blocks: rapidfuzz `token_sort_ratio`
+   - Default threshold: 90% (configurable)
+   - Greedy clustering with representative selection
+   - Canonical = longest normalized string
+
+## Configuration
+
+**Primary config:** `config.yaml` (YAML-based, loads from address_golden_record_oracle_pg.py:35-64)
+
+```yaml
+oracle:
+  user: "SYSTEM"
+  password: "OraclePass123"  # Change in production!
+  dsn: "localhost:1521/XEPDB1"
+
+postgresql:
+  dbname: "golden_record"
+  user: "postgres"
+  password: "PostgresPass123"  # Change in production!
+  host: "localhost"
+  port: 5432
+
+algorithm:
+  fuzzy_threshold: 90       # 80-95 recommended range
+  blocking_key_length: 10   # 5-15 recommended range
+  batch_size: 5000          # PostgreSQL insert batch size
+```
+
+**Alternative:** `.env` file (sourced by docker-compose.yml with ${VAR:-default} syntax)
+
 ## Database Schema
 
-### Source Table (Oracle): SRI_INV_BIEN_INMUEBLE
+### Oracle Source: SRI_INV_BIEN_INMUEBLE
 
-Complete schema with all constraints:
-- **CODIGO** (NUMBER): Unique address identifier (PK)
-- **CODPED** (NUMBER): Peticionario code
-- **EXTERNO** (VARCHAR2): External reference (NOT NULL)
-- **CODTIPBIEINM** (NUMBER): Property type code (FK to SRI_TIPO_BIEN_INMUEBLE)
-- **CODTIPVIA** (NUMBER): Street type code (FK to SRI_TIPO_VIA)
-- **DIRECCION** (VARCHAR2): Original unnormalized address
-- **NORM_DIRECCION** (VARCHAR2): Normalized address (used for deduplication)
-- **CPO** (VARCHAR2): Postal code
-- **CODPAI** (NUMBER): Country code (FK to TBL_PAIS)
-- **CODLOC** (NUMBER): Location code (FK to TBL_LOCALIDAD)
-- **FECHA_APERTURA** (DATE): Registration date
-- **FECHA_ACTUALIZACION** (DATE): Last update date
-- **FLAG_BUSQUEDA** (NUMBER): Search flag (0 or 1)
+Key columns for deduplication:
+- **CODIGO** (PK): Unique address ID
+- **NORM_DIRECCION**: Pre-normalized address (primary field for matching)
+- **CPO**: Postal code (used in blocking + golden record)
+- **CODPAI, CODLOC**: Geographic codes (propagated to golden records)
 
-### Destination Tables (PostgreSQL)
+### PostgreSQL Destination
 
-1. **GOLDEN_ADDRESS** (master table)
-   - golden_id (SERIAL PK): Unique golden record identifier
-   - canonical_address (VARCHAR): Canonical form of the address
-   - cpo, codpai, codloc: Geographic attributes
-   - created_at, updated_at: Timestamps
+**GOLDEN_ADDRESS** (canonical records):
+- golden_id (SERIAL PK)
+- canonical_address (VARCHAR 200)
+- cpo, codpai, codloc (copied from source)
+- created_at, updated_at
 
-2. **GOLDEN_ADDRESS_MAP** (mapping table)
-   - map_id (SERIAL PK)
-   - golden_id (FK to GOLDEN_ADDRESS): Reference to golden record
-   - codigo: Original Oracle CODIGO
-   - codped: Peticionario code
-   - original_address: Original NORM_DIRECCION value
-   - normalized_address: Fully normalized address
-   - created_at: Timestamp
+**GOLDEN_ADDRESS_MAP** (1:N mapping):
+- map_id (SERIAL PK)
+- golden_id (FK to GOLDEN_ADDRESS)
+- codigo (original Oracle CODIGO)
+- original_address (original NORM_DIRECCION)
+- normalized_address (fully normalized version)
 
-## Core Algorithm
+## Project Structure
 
-The deduplication process uses a three-stage approach:
-
-1. **Normalization** (address_golden_record_oracle_pg.py:53-105)
-   - Removes accents using Unicode normalization (NFKD)
-   - Converts to lowercase
-   - Removes special characters (keeps only alphanumeric + spaces)
-   - Standardizes abbreviations for multiple languages:
-     - Spanish: c/→calle, av→avenida, pl→plaza
-     - Portuguese: r→rua, pr→praca
-     - French: rue, ave→avenue, bd→boulevard
-     - English: st→street, rd→road, dr→drive
-
-2. **Blocking** (address_golden_record_oracle_pg.py:108-127)
-   - Creates composite keys: `{first_10_chars}_{first_number}`
-   - Example: "Calle Mayor 25" → "calle_mayo_25"
-   - Reduces O(n²) comparisons to O(n/k) where k is average block size
-   - Typical block sizes: 2-50 addresses
-
-3. **Fuzzy Clustering** (address_golden_record_oracle_pg.py:191-220)
-   - Within each block, uses rapidfuzz `token_sort_ratio`
-   - Default threshold: 90% (configurable via --threshold)
-   - Greedy clustering: compares each item to cluster representatives
-   - Canonical selection: chooses longest normalized string as golden record
-
-## Project Files
-
-### Main Scripts
-
-1. **address_golden_record_oracle_pg.py** - Production script
-   - Reads from Oracle, writes to PostgreSQL
-   - Handles 800K+ records efficiently
-   - Batch processing with configurable batch size
-   - Command-line interface with --test and --threshold flags
-
-2. **address_golden_record.py** - Original PostgreSQL-only version
-   - Legacy script for PostgreSQL-to-PostgreSQL processing
-   - Kept for reference
-
-3. **generate_synthetic_data.py** - Test data generator
-   - Generates 800K synthetic addresses
-   - 20-30% realistic duplicates with variations
-   - Multi-country support (Spain, Portugal, France, UK/USA)
-   - Output: CSV + SQL*Loader control file
-
-### Configuration Files
-
-- **pyproject.toml** - Poetry configuration and dependencies
-- **postgresql_schema.sql** - DDL for PostgreSQL tables
-- **config_example.py** - Configuration template
-- **README.md** - Complete setup and usage guide
-- **.gitignore** - Git ignore patterns
-
-## Dependency Management
-
-This project uses **Poetry** for dependency management. Poetry provides:
-- Deterministic dependency resolution
-- Isolated virtual environments
-- Easy dependency updates
-- Development vs production dependencies separation
-
-### Installing Poetry
-
-```bash
-curl -sSL https://install.python-poetry.org | python3 -
+```
+citco/
+├── address_golden_record_oracle_pg.py  # Main production script (16K)
+├── generate_synthetic_data.py          # Test data generator (13K)
+├── run.sh / run.py                     # Wrapper for Docker ops
+├── config.yaml                         # Credentials (NOT in git)
+├── docker-compose.yml                  # Container orchestration
+├── docker/
+│   ├── init-oracle/01-create-schema.sql
+│   ├── init-postgres/01-create-schema.sql
+│   └── load-data.sh                    # Bulk loader (SQL*Loader)
+├── pyproject.toml                      # Poetry config
+└── README.md, SETUP.md, USAGE.md      # Documentation
 ```
 
-### Dependencies
+## Common Development Tasks
 
-**Production:**
-- cx-Oracle ^8.3.0 - Oracle database connectivity
-- psycopg2-binary ^2.9.9 - PostgreSQL connectivity
-- rapidfuzz ^3.5.2 - Fuzzy string matching
+### Modifying the Algorithm
 
-**Development:**
-- pytest - Unit testing
-- black - Code formatting
-- flake8 - Linting
-- mypy - Type checking
-
-## Setup and Usage
-
-### Prerequisites
+**Change normalization rules:**
+Edit `normalize()` function (address_golden_record_oracle_pg.py:83-127). Add language-specific abbreviations or character replacements. Test impact:
 
 ```bash
-# 1. Install Poetry
-curl -sSL https://install.python-poetry.org | python3 -
-
-# 2. Install project dependencies
-poetry install
-
-# 3. Install Oracle Instant Client (required for cx_Oracle)
-# Download from: https://www.oracle.com/database/technologies/instant-client/downloads.html
-# Set LD_LIBRARY_PATH on Linux/macOS or PATH on Windows
+poetry run pytest test_validation.py::test_normalize
+./run.sh clean && ./run.sh run --threshold 90
 ```
 
-### Database Setup
+**Adjust blocking strategy:**
+Edit `blocking_key()` (address_golden_record_oracle_pg.py:130-150). Modify key composition or length. Balance: smaller keys = faster, larger keys = more accurate.
 
+**Tune fuzzy matching:**
+Change threshold via CLI (`--threshold 85`) or config.yaml. Test thresholds 80-95 and compare results:
+
+```sql
+-- Compare compression ratios
+SELECT
+  COUNT(DISTINCT golden_id) as golden_records,
+  COUNT(*) as total_mappings,
+  ROUND(COUNT(*) / COUNT(DISTINCT golden_id)::numeric, 2) as ratio
+FROM GOLDEN_ADDRESS_MAP;
+```
+
+### Testing Changes
+
+**PL/Python Testing:**
 ```bash
-# 1. Create PostgreSQL tables
-psql -U postgres -d your_database -f postgresql_schema.sql
+# Test PL/Python functions
+./run.sh test-plpython
 
-# 2. Generate test data (optional)
+# Test individual functions
+podman exec golden-record-postgres psql -U postgres -d golden_record -c "SELECT gr_normalize('C/ Mayor #25');"
+podman exec golden-record-postgres psql -U postgres -d golden_record -c "SELECT gr_fuzzy_score('calle mayor 25', 'c mayor 25');"
+
+# Run all unit tests
+podman exec golden-record-postgres psql -U postgres -d golden_record -c "SELECT * FROM gr_run_all_tests();"
+
+# Verify oracle_fdw connection (if Oracle running)
+podman exec golden-record-postgres psql -U postgres -d golden_record -c "SELECT * FROM fdw_connection_status();"
+```
+
+**Python External Testing:**
+```bash
+# Unit tests (validation of normalize, blocking functions)
+poetry run pytest -v
+
+# Integration test with small dataset
 poetry run python generate_synthetic_data.py
+./run.sh load-data
+./run.sh run --threshold 90
 
-# 3. Load test data to Oracle (optional)
-sqlldr userid=user/pass@ORACLE_SID control=load_addresses.ctl log=load.log
+# Verify results
+podman exec golden-record-postgres psql -U postgres -d golden_record -c \
+  "SELECT COUNT(*) as golden_records FROM GOLDEN_ADDRESS;"
 ```
 
-### Configuration
+### Debugging
 
-Edit database credentials in `address_golden_record_oracle_pg.py`:
-- ORACLE_CONFIG (lines 27-32): Oracle connection details
-- POSTGRES_CONFIG (lines 34-40): PostgreSQL connection details
-
-### Execution
-
+**Oracle connection issues:**
 ```bash
-# Test connections
-poetry run python address_golden_record_oracle_pg.py --test
+# Verify Oracle IC
+ls -la /opt/oracle/instantclient_21_9/libclntsh.so
+echo $LD_LIBRARY_PATH  # Must contain instantclient path
 
-# Run with default threshold (90)
-poetry run python address_golden_record_oracle_pg.py
-
-# Run with custom threshold
-poetry run python address_golden_record_oracle_pg.py --threshold 85
-
-# Run tests
-poetry run pytest
-
-# Alternative: activate virtual environment
-poetry shell
-python address_golden_record_oracle_pg.py --test
+# Test connection
+./run.sh test
 ```
 
-## Key Configuration Parameters
+**Slow performance:**
+- Check block distribution: Too many blocks (>50K) = blocking_key_length too long
+- Check block sizes: Average >100 = blocking_key_length too short
+- Monitor: `docker stats golden-record-oracle golden-record-postgres`
 
-Located in `address_golden_record_oracle_pg.py`:
+**Unexpected results:**
+```sql
+-- Find addresses with many duplicates (potential false positives)
+SELECT ga.canonical_address, COUNT(*) as num_dups,
+       ARRAY_AGG(DISTINCT SUBSTRING(gam.original_address, 1, 50)) as samples
+FROM GOLDEN_ADDRESS ga
+JOIN GOLDEN_ADDRESS_MAP gam ON ga.golden_id = gam.golden_id
+GROUP BY ga.golden_id, ga.canonical_address
+HAVING COUNT(*) > 20
+ORDER BY num_dups DESC LIMIT 10;
+```
 
-- **FUZZY_THRESHOLD** (line 45, default: 90)
-  - Range: 0-100
-  - Higher = stricter matching (fewer duplicates detected)
-  - Recommended: 85-90 for balanced results
+## Performance Benchmarks
 
-- **BLOCKING_KEY_LENGTH** (line 46, default: 10)
-  - Number of characters from street name for blocking
-  - Lower = larger blocks (slower but may catch more variants)
-  - Higher = smaller blocks (faster but may miss some duplicates)
+**Expected results (800K records, moderate hardware):**
+- Read from Oracle: 2-5 seconds
+- Normalization + Blocking: 5-10 seconds
+- Fuzzy clustering: 40-50 seconds (10K-15K blocks)
+- Write to PostgreSQL: 3-5 seconds
+- **Total: ~60 seconds**
+- **Compression: 6:1 (800K → 128K golden records)**
 
-- **BATCH_SIZE** (line 47, default: 5000)
-  - Records per batch for PostgreSQL inserts
-  - Increase for faster inserts (more memory usage)
-  - Decrease if running into memory issues
+**Tuning for performance:**
+- Increase `BLOCKING_KEY_LENGTH` (10→15): Faster, may miss duplicates
+- Increase `BATCH_SIZE` (5000→10000): Faster writes, more memory
+- Decrease `FUZZY_THRESHOLD` (90→85): Slower, detects more duplicates
 
-## Expected Performance
+## Docker/Podman Notes
 
-For 800K records on moderate hardware:
-- Oracle read: ~2-3 minutes
-- Normalization + blocking: ~1-2 minutes
-- Fuzzy clustering: ~10-15 minutes
-- PostgreSQL write: ~2-3 minutes
-- **Total: ~15-25 minutes**
+**This project uses Podman** (rootless mode) with named volumes (not bind mounts) to avoid UID mapping issues.
 
-Compression ratio typically: 1.2-1.4:1 (e.g., 800K → 570K-665K golden records)
+**Volume management:**
+```bash
+# List volumes
+podman volume ls | grep golden-record
 
-## Synthetic Data Generation
+# Backup volumes
+podman run --rm -v golden-record-oracle-data:/source:ro \
+  -v $(pwd):/backup alpine tar czf /backup/oracle-backup.tar.gz -C /source .
 
-The `generate_synthetic_data.py` script creates realistic test data:
+# Inspect volume location
+podman volume inspect golden-record-oracle-data | grep Mountpoint
+```
 
-**Features:**
-- 800K total records (configurable)
-- 25% duplicates with realistic variations:
-  - Abbreviation changes (Calle → C/)
-  - Case variations (upper/lower/mixed)
-  - Extra spaces
-  - Typos (keyboard-adjacent characters)
-  - Number repositioning
-- Multi-country addresses with proper postal codes
-- All Oracle table fields populated
+**Container debugging:**
+```bash
+# Shell into containers
+docker exec -it golden-record-oracle bash
+docker exec -it golden-record-postgres bash
 
-**Output files:**
-- `synthetic_addresses.csv`: Pipe-delimited (|) CSV file
-- `load_addresses.ctl`: Oracle SQL*Loader control file
+# Direct SQL access
+docker exec -it golden-record-oracle sqlplus SYSTEM/OraclePass123@XEPDB1
+docker exec -it golden-record-postgres psql -U postgres -d golden_record
+```
+
+## Wrapper Script (run.sh)
+
+The `run.sh` wrapper automatically:
+- Detects podman-compose / docker-compose / docker compose
+- Validates Oracle Instant Client installation
+- Manages container lifecycle
+- Provides safe data operations (clean with confirmation, nuke with double-confirmation)
+
+**Key features:**
+- `start`: Health checks with 60s timeout for Oracle
+- `load-data`: Copies CSV to container, runs SQL*Loader, verifies count
+- `test`: Validates both DB connections + data presence
+- `run`: Passes --threshold to Python script
+- `clean`: Truncates PostgreSQL tables (keeps Oracle data)
+- `nuke`: Removes containers + volumes (requires typing 'NUKE')
+
+## Security Notes
+
+**Files excluded from git (.gitignore):**
+- `config.yaml` - Contains real credentials
+- `.env` - Environment variables
+- `synthetic_addresses.csv` - 99MB data file
+- `data/` - Persistent database files
+- `*.log` - May contain sensitive data
+
+**Included template files:**
+- `config_example.yaml` - Safe defaults
+- `.env.example` - Variable names only
+- `docker-compose.yml` - Uses ${VAR:-default} for credentials
+
+**Production checklist:**
+- Change all default passwords (OraclePass123, PostgresPass123)
+- Use environment variables or secrets manager
+- Enable SSL for database connections
+- Restrict database user permissions (don't use SYSTEM/postgres)
 
 ## Common Queries
 
-After processing, useful PostgreSQL queries:
-
 ```sql
 -- Statistics
-SELECT
-    COUNT(DISTINCT golden_id) as golden_records,
-    COUNT(*) as total_mappings,
-    ROUND(COUNT(*) / COUNT(DISTINCT golden_id)::numeric, 2) as avg_dups_per_golden
+SELECT COUNT(DISTINCT golden_id) as golden_records,
+       COUNT(*) as total_mappings,
+       ROUND(COUNT(*) / COUNT(DISTINCT golden_id)::numeric, 2) as avg_dups
 FROM GOLDEN_ADDRESS_MAP;
 
 -- Top duplicated addresses
@@ -257,29 +361,222 @@ SELECT ga.canonical_address, COUNT(*) as num_sources
 FROM GOLDEN_ADDRESS ga
 JOIN GOLDEN_ADDRESS_MAP gam ON ga.golden_id = gam.golden_id
 GROUP BY ga.golden_id, ga.canonical_address
-ORDER BY num_sources DESC
-LIMIT 20;
+ORDER BY num_sources DESC LIMIT 10;
 
--- Find original address by CODIGO
+-- Find specific address by original CODIGO
 SELECT gam.codigo, gam.original_address, ga.canonical_address
 FROM GOLDEN_ADDRESS_MAP gam
 JOIN GOLDEN_ADDRESS ga ON gam.golden_id = ga.golden_id
 WHERE gam.codigo = 12345;
+
+-- Distribution of duplicate counts
+SELECT num_dups, COUNT(*) as num_golden_records,
+       ROUND(COUNT(*) * 100.0 / SUM(COUNT(*)) OVER(), 2) as percentage
+FROM (SELECT golden_id, COUNT(*) as num_dups FROM GOLDEN_ADDRESS_MAP GROUP BY golden_id) sub
+GROUP BY num_dups ORDER BY num_dups DESC LIMIT 15;
 ```
+
+## Dependencies
+
+**Production (in pyproject.toml):**
+- cx-Oracle ^8.3.0 - Requires Oracle Instant Client 21.9+
+- psycopg2-binary ^2.9.9 - PostgreSQL adapter
+- rapidfuzz ^3.5.2 - Fast fuzzy string matching
+- pyyaml ^6.0.3 - Config file parsing
+
+**Development:**
+- pytest ^7.4.3 - Testing framework
+- black ^23.12.1 - Code formatter (line-length 100)
+- flake8 ^7.0.0 - Linter
+- mypy ^1.8.0 - Type checker
+
+**Install all:** `poetry install`
 
 ## Troubleshooting
 
-**Oracle connection issues:**
-- Verify Oracle Instant Client installation and LD_LIBRARY_PATH
-- Check DSN format: `host:port/service_name`
-- Test with: `python3 address_golden_record_oracle_pg.py --test`
+**"Cannot locate Oracle Client library"**
+```bash
+sudo ./install-oracle-client.sh
+export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH
+echo 'export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH' >> ~/.zshrc
+```
 
-**Slow performance:**
-- Reduce BLOCKING_KEY_LENGTH for fewer, larger blocks
-- Increase BATCH_SIZE for faster PostgreSQL inserts
-- Ensure PostgreSQL indexes exist (created by postgresql_schema.sql)
+**"libaio.so.1 not found" (Ubuntu 24.04)**
+```bash
+sudo ln -s /usr/lib/x86_64-linux-gnu/libaio.so.1t64 /usr/lib/x86_64-linux-gnu/libaio.so.1
+```
 
-**Too many/few duplicates detected:**
-- Adjust FUZZY_THRESHOLD via --threshold flag
-- Review normalize() function for language-specific patterns
-- Check blocking_key() strategy for your address format
+**Oracle takes too long to start**
+- First start: 2-3 minutes is normal
+- Subsequent starts: 60-90 seconds
+- Monitor: `docker logs golden-record-oracle -f` (wait for "DATABASE IS READY TO USE!")
+
+**Port conflicts (1521, 5432)**
+```bash
+sudo lsof -i :1521  # Find conflicting process
+sudo lsof -i :5432
+```
+
+**See also:** TROUBLESHOOTING.md for comprehensive problem-solving guide
+
+## PL/Python Implementation (New)
+
+### Overview
+
+The PL/Python implementation moves all processing logic inside PostgreSQL using:
+- **oracle_fdw** - Direct access to Oracle tables as foreign tables
+- **PL/Python3u** - Python stored procedures within PostgreSQL
+- **rapidfuzz** - Installed in PostgreSQL's Python environment
+- **GoldenRecordProcessor class** - OOP design with all logic encapsulated
+
+### Available Functions
+
+```sql
+-- Core processing functions
+gr_normalize(address text) → text                    -- Normalize address
+gr_blocking_key(address text, key_length int) → text -- Generate blocking key
+gr_fuzzy_score(address1 text, address2 text) → int   -- Calculate similarity
+
+-- Main processing
+gr_process_golden_records(threshold int, key_length int, batch_size int)
+  → TABLE(total_processed, golden_records_created, ...)
+
+gr_process_with_threshold(threshold int)  -- Shortcut with default params
+
+-- Helper functions
+gr_get_statistics() → TABLE(metric, value, description)
+gr_normalize_table(table_name, column_name) → TABLE(...)
+
+-- Testing functions
+gr_test_normalization() → TABLE(test_case, input, output, passed)
+gr_test_blocking() → TABLE(...)
+gr_test_fuzzy() → TABLE(...)
+gr_run_all_tests() → TABLE(category, total_tests, passed_tests, ...)
+
+-- Oracle FDW status
+fdw_connection_status() → TABLE(server_name, can_connect, row_count, error_message)
+```
+
+### Execution Example
+
+```sql
+-- Process all addresses with default parameters (threshold=90)
+SELECT * FROM gr_process_golden_records();
+
+-- Process with custom threshold
+SELECT * FROM gr_process_golden_records(85, 10, 5000);
+
+-- Get statistics after processing
+SELECT * FROM gr_get_statistics();
+
+-- View results
+SELECT COUNT(*) as golden_records FROM GOLDEN_ADDRESS;
+SELECT COUNT(*) as total_mappings FROM GOLDEN_ADDRESS_MAP;
+```
+
+### Rebuilding PostgreSQL Image
+
+When you modify:
+- `docker/Dockerfile.postgres` - PostgreSQL image configuration
+- `docker/init-postgres/*.py` - Python class code
+- `docker/init-postgres/*.sql` - SQL initialization scripts
+
+**Rebuild with data preservation:**
+```bash
+./rebuild-postgres.sh
+```
+
+**Full rebuild (reinitialize database):**
+```bash
+./rebuild-postgres.sh --clean-volume
+```
+
+This will:
+1. Stop and remove container
+2. Optionally remove volume (--clean-volume)
+3. Remove old image
+4. Build new image (downloads Oracle IC, compiles oracle_fdw)
+5. Start container
+6. Run all initialization scripts
+
+### Troubleshooting PL/Python
+
+**Extensions not loaded:**
+```sql
+-- Check installed extensions
+\dx
+
+-- If missing, check initialization logs
+```
+
+**Functions not created:**
+```bash
+# View PostgreSQL initialization logs
+podman logs golden-record-postgres | grep "running /docker-entrypoint-initdb.d"
+
+# Common issue: scripts not executed (volume already existed)
+./rebuild-postgres.sh --clean-volume  # Force reinit
+```
+
+**oracle_fdw connection errors:**
+```sql
+-- Test FDW connection
+SELECT * FROM fdw_connection_status();
+
+-- Check if Oracle is running
+podman ps | grep oracle
+
+-- Test foreign table access
+SELECT COUNT(*) FROM ora_addresses LIMIT 1;
+```
+
+**Python import errors:**
+```bash
+# Verify rapidfuzz installed in container
+podman exec golden-record-postgres python3 -c "import rapidfuzz; print(rapidfuzz.__version__)"
+
+# Check Python module path
+podman exec golden-record-postgres ls -la /docker-entrypoint-initdb.d/golden_record_processor.py
+```
+
+### Performance Comparison
+
+| Metric | Python External | PL/Python |
+|--------|----------------|-----------|
+| Data Transfer | Oracle→Python→PostgreSQL | Oracle→PostgreSQL (via FDW) |
+| Processing Location | External script | Inside PostgreSQL |
+| Dependencies | cx_Oracle, psycopg2, rapidfuzz | oracle_fdw, plpython3u, rapidfuzz |
+| Scalability | Limited by Python memory | PostgreSQL memory management |
+| Maintenance | Separate deployment | Stored procedures |
+
+### Migration from Python External
+
+To migrate existing setup:
+
+1. **Build new PostgreSQL image:**
+   ```bash
+   ./rebuild-postgres.sh --clean-volume
+   ```
+
+2. **Verify functions created:**
+   ```bash
+   ./run.sh test-plpython
+   ```
+
+3. **Run processing:**
+   ```bash
+   ./run.sh run-plpython
+   ```
+
+4. **Compare results:**
+   ```sql
+   -- Should match previous Python external results
+   SELECT COUNT(*) FROM GOLDEN_ADDRESS;
+   SELECT AVG(cluster_size) FROM (
+     SELECT COUNT(*) as cluster_size
+     FROM GOLDEN_ADDRESS_MAP
+     GROUP BY golden_id
+   ) sub;
+   ```
+
+**Note:** Both implementations use identical algorithms and should produce identical results.

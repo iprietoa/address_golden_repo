@@ -34,7 +34,9 @@ show_help() {
     echo "  logs            Ver logs de contenedores"
     echo "  load-data       Cargar datos en Oracle (ejecutar solo una vez)"
     echo "  test            Probar conexiones a bases de datos"
-    echo "  run             Ejecutar proceso de Golden Record"
+    echo "  run             Ejecutar proceso de Golden Record (Python externo)"
+    echo "  run-plpython    Ejecutar proceso de Golden Record (PL/Python en PostgreSQL)"
+    echo "  test-plpython   Probar funciones PL/Python"
     echo "  clean           Limpiar tablas de PostgreSQL"
     echo "  nuke            Eliminar TODO (contenedores + volúmenes + datos)"
     echo "  help            Mostrar esta ayuda"
@@ -46,8 +48,10 @@ show_help() {
     echo "  ./run.sh start              # Levantar contenedores"
     echo "  ./run.sh load-data          # Cargar datos en Oracle"
     echo "  ./run.sh test               # Probar conexiones"
-    echo "  ./run.sh run                # Ejecutar proceso con threshold 90"
-    echo "  ./run.sh run --threshold 85 # Ejecutar con threshold 85"
+    echo "  ./run.sh run                # Ejecutar proceso Python con threshold 90"
+    echo "  ./run.sh run --threshold 85 # Ejecutar Python con threshold 85"
+    echo "  ./run.sh run-plpython       # Ejecutar PL/Python con threshold 90"
+    echo "  ./run.sh test-plpython      # Probar funciones PL/Python"
     echo "  ./run.sh clean              # Limpiar PostgreSQL"
     echo "  ./run.sh stop               # Parar contenedores"
     echo ""
@@ -314,6 +318,84 @@ nuke_all() {
     echo -e "${BLUE}Nota: Los datos ahora se almacenan en volúmenes de Podman, no en ./data/${NC}"
 }
 
+# Función para probar PL/Python
+test_plpython() {
+    echo -e "${BLUE}==============================================================================${NC}"
+    echo -e "${BLUE}Probando funciones PL/Python...${NC}"
+    echo -e "${BLUE}==============================================================================${NC}"
+    echo ""
+
+    docker exec -it golden-record-postgres psql -U postgres -d golden_record <<EOF
+-- Test individual functions
+\echo 'Testing gr_normalize()...'
+SELECT gr_normalize('C/ Mayor #25');
+
+\echo ''
+\echo 'Testing gr_blocking_key()...'
+SELECT gr_blocking_key('calle mayor 25');
+
+\echo ''
+\echo 'Testing gr_fuzzy_score()...'
+SELECT gr_fuzzy_score('calle mayor 25', 'c mayor 25');
+
+\echo ''
+\echo 'Running all tests...'
+SELECT * FROM gr_run_all_tests();
+
+\echo ''
+\echo 'Checking oracle_fdw connection...'
+SELECT * FROM fdw_connection_status();
+EOF
+
+    echo ""
+    echo -e "${GREEN}✓ Tests completados${NC}"
+}
+
+# Función para ejecutar proceso PL/Python
+run_plpython_process() {
+    local threshold=90
+    local key_length=10
+
+    # Parsear argumentos
+    while [[ $# -gt 0 ]]; do
+        case $1 in
+            --threshold)
+                threshold="$2"
+                shift 2
+                ;;
+            --key-length)
+                key_length="$2"
+                shift 2
+                ;;
+            *)
+                echo -e "${RED}✗ Opción desconocida: $1${NC}"
+                exit 1
+                ;;
+        esac
+    done
+
+    echo -e "${BLUE}==============================================================================${NC}"
+    echo -e "${BLUE}Ejecutando proceso de Golden Record con PL/Python${NC}"
+    echo -e "${BLUE}Threshold: $threshold | Blocking Key Length: $key_length${NC}"
+    echo -e "${BLUE}==============================================================================${NC}"
+    echo ""
+
+    docker exec -it golden-record-postgres psql -U postgres -d golden_record <<EOF
+-- Run golden record processing
+SELECT * FROM gr_process_golden_records($threshold, $key_length, 5000);
+
+-- Show statistics
+\echo ''
+\echo 'Statistics:'
+SELECT * FROM gr_get_statistics();
+EOF
+
+    echo ""
+    echo -e "${GREEN}==============================================================================${NC}"
+    echo -e "${GREEN}✓ Proceso PL/Python completado${NC}"
+    echo -e "${GREEN}==============================================================================${NC}"
+}
+
 # =============================================================================
 # MAIN
 # =============================================================================
@@ -353,6 +435,13 @@ case "$1" in
     run)
         shift  # Eliminar 'run' de los argumentos
         run_process "$@"
+        ;;
+    run-plpython)
+        shift  # Eliminar 'run-plpython' de los argumentos
+        run_plpython_process "$@"
+        ;;
+    test-plpython)
+        test_plpython
         ;;
     clean)
         clean_postgres

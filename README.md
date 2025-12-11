@@ -2,6 +2,10 @@
 
 Sistema de deduplicación de direcciones mediante algoritmos de fuzzy matching y clustering. Procesa direcciones desde Oracle 19 y genera registros únicos canónicos (Golden Records) en PostgreSQL.
 
+**✨ Dos implementaciones disponibles:**
+- **PL/Python** (Recomendado) - Procesamiento dentro de PostgreSQL con stored procedures
+- **Python External** (Legacy) - Script Python externo
+
 ## 🎯 Características
 
 - **Fuente de datos:** Oracle 19 (tabla `SRI_INV_BIEN_INMUEBLE`)
@@ -13,19 +17,36 @@ Sistema de deduplicación de direcciones mediante algoritmos de fuzzy matching y
 
 ## ⚡ Quick Start
 
+### Opción A: PL/Python (Recomendado)
+
 ```bash
-# 1. Instalar dependencias
+# 1. Construir imagen PostgreSQL con PL/Python
+./rebuild-postgres.sh --clean-volume
+
+# 2. Levantar Oracle (si aún no está corriendo)
+./run.sh start
+
+# 3. Cargar datos de prueba
+./run.sh load-data
+
+# 4. Ejecutar proceso PL/Python
+./run.sh run-plpython
+```
+
+### Opción B: Python External (Legacy)
+
+```bash
+# 1. Instalar Oracle Instant Client
 sudo ./install-oracle-client.sh
 export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH
-echo 'export LD_LIBRARY_PATH=/opt/oracle/instantclient_21_9:$LD_LIBRARY_PATH' >> ~/.zshrc
 
 # 2. Levantar contenedores
 ./run.sh start
 
-# 3. Cargar datos de prueba (espera 60s después del start)
+# 3. Cargar datos de prueba
 ./run.sh load-data
 
-# 4. Ejecutar proceso
+# 4. Ejecutar proceso Python externo
 ./run.sh run
 ```
 

@@ -11,8 +11,8 @@
 
 # Configuración de Oracle
 oracle:
-  # Usuario: SYSTEM es el usuario administrativo por defecto en Oracle Free
-  user: "SYSTEM"
+  # Usuario: SRI2SYS es el esquema de aplicación (SYSTEM solo para admin)
+  user: "SRI2SYS"
 
   # Contraseña: Cambia esto por tu contraseña real
   # Para el entorno Docker local, usa: OraclePass123

@@ -89,6 +89,14 @@ RUN pip3 install --no-cache-dir --break-system-packages \
     && python3 -c "import rapidfuzz; print('✓ rapidfuzz installed:', rapidfuzz.__version__)"
 
 # -----------------------------------------------------------------------------
+# Copy Golden Record Processor Module
+# -----------------------------------------------------------------------------
+# Copy the Python module to a location in the Python path
+COPY docker/postgres/init/golden_record_processor.py /usr/local/lib/python3.13/dist-packages/
+RUN chmod 644 /usr/local/lib/python3.13/dist-packages/golden_record_processor.py && \
+    python3 -c "import golden_record_processor; print('✓ golden_record_processor module installed')"
+
+# -----------------------------------------------------------------------------
 # Build and Install oracle_fdw
 # -----------------------------------------------------------------------------
 RUN cd /tmp && \

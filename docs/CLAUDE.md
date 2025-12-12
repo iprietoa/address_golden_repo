@@ -561,6 +561,38 @@ podman ps | grep oracle
 SELECT COUNT(*) FROM ora_addresses LIMIT 1;
 ```
 
+**IMPORTANT: Oracle Free 23c service name must be lowercase:**
+```sql
+-- If you get "ORA-12514: TNS:listener does not currently know of service"
+-- Verify the foreign server is using lowercase 'freepdb1' (not 'FREEPDB1')
+SELECT srvoptions FROM pg_foreign_server WHERE srvname = 'oracle_server';
+-- Should show: {dbserver=//oracle:1521/freepdb1}
+
+-- If incorrect, fix with:
+ALTER SERVER oracle_server OPTIONS (SET dbserver '//oracle:1521/freepdb1');
+```
+
+**Data type conversion errors (Oracle NUMBER to PostgreSQL):**
+```sql
+-- If you get "column X cannot be converted to or from Oracle data type (0)"
+-- This happens when manually defining foreign table with wrong PostgreSQL types
+-- Solution: Use IMPORT FOREIGN SCHEMA to auto-detect correct types
+
+-- Drop manually created foreign table
+DROP FOREIGN TABLE IF EXISTS ora_addresses CASCADE;
+
+-- Let oracle_fdw auto-detect the schema
+-- IMPORTANT: La tabla está en esquema SRI2SYS (no SYSTEM)
+IMPORT FOREIGN SCHEMA "SRI2SYS"
+    LIMIT TO (SRI_INV_BIEN_INMUEBLE)
+    FROM SERVER oracle_server
+    INTO public;
+
+-- oracle_fdw maps Oracle NUMBER(11,0) → PostgreSQL BIGINT (not INTEGER!)
+-- Check imported schema:
+\d sri_inv_bien_inmueble
+```
+
 **Python import errors:**
 ```bash
 # Verify rapidfuzz installed in container

@@ -14,7 +14,7 @@ NC='\033[0m' # No Color
 
 # Configuración
 CONTAINER_NAME="golden-record-oracle"
-ORACLE_USER="SYSTEM"
+ORACLE_USER="SRI2SYS"  # Usuario de aplicación (esquema donde está la tabla)
 ORACLE_PASSWORD="OraclePass123"
 ORACLE_SID="FREEPDB1"
 CSV_FILE="../synthetic_addresses.csv"

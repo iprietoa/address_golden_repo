@@ -1,9 +1,9 @@
 -- ============================================================================
 -- Script de inicialización de Oracle para Golden Record
--- Crea la tabla SRI_INV_BIEN_INMUEBLE
+-- Crea usuario SRI2SYS y tabla SRI_INV_BIEN_INMUEBLE en ese esquema
 -- ============================================================================
 
--- Conectar como SYSTEM al PDB (Pluggable Database)
+-- Conectar como SYSTEM al PDB para crear recursos administrativos
 ALTER SESSION SET CONTAINER = FREEPDB1;
 
 -- Crear tablespace para la aplicación (opcional pero recomendado)
@@ -14,20 +14,32 @@ CREATE TABLESPACE golden_record_data
     NEXT 100M
     MAXSIZE UNLIMITED;
 
--- Crear usuario para la aplicación (opcional - podemos usar SYSTEM)
--- CREATE USER golden_user IDENTIFIED BY GoldenPass123
---     DEFAULT TABLESPACE golden_record_data
---     TEMPORARY TABLESPACE temp
---     QUOTA UNLIMITED ON golden_record_data;
+-- ============================================================================
+-- Crear usuario/esquema SRI2SYS (simula entorno de producción)
+-- ============================================================================
+-- Usuario SRI2SYS para separar datos de aplicación de administración
+-- (SYSTEM solo debe usarse para tareas administrativas)
 
--- GRANT CONNECT, RESOURCE TO golden_user;
--- GRANT CREATE SESSION TO golden_user;
--- GRANT CREATE TABLE TO golden_user;
--- GRANT CREATE SEQUENCE TO golden_user;
+-- Crear usuario SRI2SYS
+CREATE USER SRI2SYS IDENTIFIED BY OraclePass123
+    DEFAULT TABLESPACE golden_record_data
+    TEMPORARY TABLESPACE temp
+    QUOTA UNLIMITED ON golden_record_data;
 
--- Por ahora usar SYSTEM, pero crear las tablas en el tablespace de la app
--- Conectar como SYSTEM
-CONNECT SYSTEM/OraclePass123@//localhost:1521/FREEPDB1
+-- Otorgar permisos necesarios
+GRANT CONNECT, RESOURCE TO SRI2SYS;
+GRANT CREATE SESSION TO SRI2SYS;
+GRANT CREATE TABLE TO SRI2SYS;
+GRANT CREATE SEQUENCE TO SRI2SYS;
+GRANT CREATE VIEW TO SRI2SYS;
+
+-- Mensaje de confirmación
+SELECT 'Usuario SRI2SYS creado exitosamente' AS status FROM DUAL;
+
+-- ============================================================================
+-- Conectar como SRI2SYS para crear objetos de aplicación
+-- ============================================================================
+CONNECT SRI2SYS/OraclePass123@//localhost:1521/FREEPDB1;
 
 -- ============================================================================
 -- Crear tabla SRI_INV_BIEN_INMUEBLE
@@ -69,7 +81,7 @@ CREATE INDEX IDX_INVBIEINM_CODPAI ON SRI_INV_BIEN_INMUEBLE(CODPAI) TABLESPACE go
 CREATE INDEX IDX_INVBIEINM_NORM_DIRECCION ON SRI_INV_BIEN_INMUEBLE(NORM_DIRECCION) TABLESPACE golden_record_data;
 
 -- Comentarios para documentación
-COMMENT ON TABLE SRI_INV_BIEN_INMUEBLE IS 'Tabla de bienes inmuebles con direcciones normalizadas';
+COMMENT ON TABLE SRI_INV_BIEN_INMUEBLE IS 'Tabla de bienes inmuebles con direcciones normalizadas (esquema SRI2SYS)';
 COMMENT ON COLUMN SRI_INV_BIEN_INMUEBLE.CODIGO IS 'Código único del inmueble (PK)';
 COMMENT ON COLUMN SRI_INV_BIEN_INMUEBLE.CODPED IS 'Código del peticionario';
 COMMENT ON COLUMN SRI_INV_BIEN_INMUEBLE.EXTERNO IS 'Referencia externa';
@@ -82,10 +94,7 @@ COMMENT ON COLUMN SRI_INV_BIEN_INMUEBLE.CODPAI IS 'Código de país';
 COMMENT ON COLUMN SRI_INV_BIEN_INMUEBLE.CODLOC IS 'Código de localidad';
 
 -- Mensaje de confirmación
-SELECT 'Tabla SRI_INV_BIEN_INMUEBLE creada exitosamente' AS status FROM DUAL;
-
--- Verificar estructura
-DESC SRI_INV_BIEN_INMUEBLE;
+SELECT 'Tabla SRI_INV_BIEN_INMUEBLE creada exitosamente en esquema SRI2SYS' AS status FROM DUAL;
 
 COMMIT;
 EXIT;

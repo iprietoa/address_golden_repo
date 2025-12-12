@@ -26,10 +26,11 @@ CREATE EXTENSION IF NOT EXISTS oracle_fdw;
 -- -----------------------------------------------------------------------------
 -- Define connection to Oracle database
 -- Note: Using 'oracle' hostname (Docker service name from docker-compose.yml)
+-- IMPORTANT: Service name must be lowercase 'freepdb1' (Oracle Free 23c uses lowercase)
 CREATE SERVER IF NOT EXISTS oracle_server
 FOREIGN DATA WRAPPER oracle_fdw
 OPTIONS (
-    dbserver '//oracle:1521/FREEPDB1'  -- Oracle DSN: //hostname:port/service_name
+    dbserver '//oracle:1521/freepdb1'  -- Oracle DSN: //hostname:port/service_name (lowercase!)
 );
 
 \echo '✓ Foreign server "oracle_server" created'
@@ -52,34 +53,34 @@ BEGIN
     -- Create user mapping with Oracle credentials
     EXECUTE format(
         'CREATE USER MAPPING FOR postgres SERVER oracle_server OPTIONS (user %L, password %L)',
-        'SYSTEM',  -- Oracle username
+        'SRI2SYS',  -- Oracle schema/username (application schema)
         'OraclePass123'  -- Oracle password (should come from env var in production)
     );
 END $$;
 
-\echo '✓ User mapping created for postgres → SYSTEM@oracle'
+\echo '✓ User mapping created for postgres → SRI2SYS@oracle'
 
 -- -----------------------------------------------------------------------------
--- 4. Create Foreign Table
+-- 4. Import Foreign Schema (Auto-detects Oracle data types)
 -- -----------------------------------------------------------------------------
--- Map Oracle table SRI_INV_BIEN_INMUEBLE to PostgreSQL foreign table
-DROP FOREIGN TABLE IF EXISTS ora_addresses CASCADE;
+-- Import Oracle table schema automatically (safer than manual definition)
+-- oracle_fdw will map Oracle NUMBER(11,0) → PostgreSQL BIGINT (correct type)
+-- IMPORTANT: Importing from SRI2SYS schema (application schema, not SYSTEM)
+DROP FOREIGN TABLE IF EXISTS sri_inv_bien_inmueble CASCADE;
 
-CREATE FOREIGN TABLE ora_addresses (
-    codigo INTEGER,
-    codped INTEGER,
-    norm_direccion VARCHAR(200),
-    cpo VARCHAR(10),
-    codpai INTEGER,
-    codloc INTEGER
-)
-SERVER oracle_server
-OPTIONS (
-    schema 'SYSTEM',
-    table 'SRI_INV_BIEN_INMUEBLE'
-);
+IMPORT FOREIGN SCHEMA "SRI2SYS"
+    LIMIT TO (SRI_INV_BIEN_INMUEBLE)
+    FROM SERVER oracle_server
+    INTO public;
 
-\echo '✓ Foreign table "ora_addresses" created'
+\echo '✓ Foreign table "sri_inv_bien_inmueble" imported from SRI2SYS schema'
+
+-- Create view alias for compatibility with PL/Python code
+CREATE OR REPLACE VIEW ora_addresses AS
+SELECT codigo, codped, norm_direccion, cpo, codpai, codloc
+FROM sri_inv_bien_inmueble;
+
+\echo '✓ View "ora_addresses" created (alias to sri_inv_bien_inmueble)'
 
 -- -----------------------------------------------------------------------------
 -- 5. Grant Permissions
@@ -149,8 +150,8 @@ INSERT INTO fdw_metadata (server_name, foreign_table, oracle_dsn, notes)
 VALUES (
     'oracle_server',
     'ora_addresses',
-    '//oracle:1521/FREEPDB1',
-    'Foreign Data Wrapper configured for Golden Record address deduplication'
+    '//oracle:1521/freepdb1',
+    'Foreign Data Wrapper configured for Golden Record (esquema SRI2SYS, Oracle Free 23c)'
 )
 ON CONFLICT DO NOTHING;
 
@@ -204,9 +205,12 @@ COMMENT ON FUNCTION fdw_connection_status() IS
 \echo 'Oracle Foreign Data Wrapper Configuration Complete'
 \echo '========================================================================='
 \echo ''
-\echo 'Foreign Server:  oracle_server → //oracle:1521/FREEPDB1'
-\echo 'Foreign Table:   ora_addresses → SYSTEM.SRI_INV_BIEN_INMUEBLE'
+\echo 'Foreign Server:  oracle_server → //oracle:1521/freepdb1'
+\echo 'Foreign Table:   ora_addresses → SRI2SYS.SRI_INV_BIEN_INMUEBLE'
 \echo 'View:            v_ora_addresses_for_golden'
+\echo ''
+\echo 'IMPORTANT: Using schema SRI2SYS (application schema, not SYSTEM)'
+\echo 'IMPORTANT: Using lowercase "freepdb1" for Oracle Free 23c compatibility'
 \echo ''
 \echo 'Test connection: SELECT * FROM fdw_connection_status();'
 \echo 'Sample query:    SELECT COUNT(*) FROM ora_addresses;'

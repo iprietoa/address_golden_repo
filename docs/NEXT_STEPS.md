@@ -9,6 +9,11 @@
 - [x] oracle_fdw instalado y configurado
 - [x] Scripts wrapper (`run.sh`, `rebuild-postgres.sh`)
 - [x] Documentación actualizada (README.md, CLAUDE.md)
+- [x] **Scripts de testing automatizados creados (2025-12-11):**
+  - `clean-all.sh` - Limpieza completa del entorno
+  - `validate-env.sh` - Validación rápida del entorno
+  - `test-report.sh` - Generador de reportes de testing
+  - `full-test-suite.sh` - Suite completa de 21 pasos automatizados
 
 ## 🔄 Siguientes Pasos Inmediatos
 
